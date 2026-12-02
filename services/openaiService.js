@@ -3,6 +3,7 @@ const NodeCache = require("node-cache");
 const { allSectionsData } = require("./technicalAssessmentMock");
 const { profileSummaryPrompt, profileSummarySnapshotsPrompt, prPathwayTablePrompt, prEligbilityPointsTablePrompt, crossStateNominationTablePrompt, prLabourMarketOutlookByRegionPrompt, prSalaryBenchmarkPrompt, stepByStepPlanAndSlaPrompt, riskRegistrationAndMitigationPrompt, prOutcomeForecast, masterContextPrompt, crossStateNominationTablePromptWithLatestInfo, prOutcomeForecastPrompt, crossStateNominationTablePromptMaster } = require("./technicalAssessmentPrompts");
 const { parseMarkdownBullets, extractTokenUsage } = require("../utils/helperFunction");
+const { getTodayIST, setReportDateInTable } = require("../utils/technicalAssessmentHelpers");
 
 
 const seedData = require("./technicalAssessmentSeed.json");
@@ -253,8 +254,7 @@ Generate an Australia migration Points Breakdown in a markdown table. Only retur
    async technicalAssessmentAiProfileSummaryTable(profile = {}) {
       // To get today's date in YYYY-MM-DD
       function calcReportDate() {
-         const now = new Date();
-         return now.toISOString().slice(0, 10);
+         return getTodayIST();
       }
 
       // Keys that are always shown, in fixed order
@@ -354,7 +354,7 @@ ${JSON.stringify(aiProfile, null, 2)}
          const content = response.choices[0]?.message?.content?.trim();
          if (!content) throw new Error("No response from OpenAI");
          return {
-            table: content,
+            table: setReportDateInTable(content),
             bullets: ""
          };
       } catch (error) {
@@ -598,7 +598,7 @@ Special calculation details:
 - "Australian Study": if true, award 5, otherwise 0 (omit if unknown).
 - "Credentialled Community Language": if true, 5; else 0 (omit if unknown).
 - "Partner Skills":
-   - If "maritalStatus" is "single" or "unmarried", award 10.
+   - If "maritalStatus" is "single", "unmarried" or "un-married" (any case), award 10 and ignore the spouse fields.
    - If married: If "spouseEnglishLanguage" is "competent" or higher AND "spouseEligibleForAssessment" is true, 10.
    - Else if "spouseEligibleForAssessment" is false and "spouseEnglishLanguage" is "competent" or higher, 5.
    - Otherwise 0.
@@ -1380,7 +1380,8 @@ No introduction, no conclusion, and absolutely no code or explanations—just th
 
    async generateTechnicalAssessment(profile) {
       // data in object structure
-      const allSectionsDataObj = allSectionsData;
+      // Clone per request so one request never reuses or mutates another's data
+      const allSectionsDataObj = structuredClone(allSectionsData);
       const gptModel = "gpt-4o-mini";
       const gptSearchModel = "gpt-4o";
       const max_tokens = 250;
@@ -1459,7 +1460,7 @@ No introduction, no conclusion, and absolutely no code or explanations—just th
          const promptsMasterPrompt = `
 You are an Australian migration technical assessment assistant. Here is the context for all follow-up queries:
 
-Today's date is: ${new Date().toISOString().slice(0, 10)}.
+Today's date is: ${getTodayIST()}.
 
 Profile: ${JSON.stringify(profile)}
 
@@ -1475,7 +1476,7 @@ You may use the official eligibility data provided above to inform and check you
          const promptsArray = [
             {
                key: 'profileSummaryTable',
-               prompt: profileSummaryPrompt,
+               prompt: profileSummaryPrompt(),
                parser: (x) => x ? x.replace(/^```(?:markdown)?/gm, '').replace(/```$/gm, '').trim() : "",
             },
             {
@@ -1488,7 +1489,7 @@ You may use the official eligibility data provided above to inform and check you
             },
             {
                key: 'prPathwayEligibilityTable',
-               prompt: prEligbilityPointsTablePrompt,
+               prompt: prEligbilityPointsTablePrompt(),
                parser: (x) => x ? x.replace(/^```(?:markdown)?/gm, '').replace(/```$/gm, '').trim() : "",
             },
             {
@@ -1574,6 +1575,9 @@ You may use the official eligibility data provided above to inform and check you
             ? prPathwayRaw.replace(/^```(?:markdown)?/gm, '').replace(/```$/gm, '').trim()
             : "";
 
+         // Report Date is set in code (IST), never taken from the model
+         allSectionsDataObj.profileSummaryTable.content = setReportDateInTable(allSectionsDataObj.profileSummaryTable.content);
+
          extractTokenUsage(prPathwayPromise, totalTokens)
 
 
@@ -1582,9 +1586,11 @@ You may use the official eligibility data provided above to inform and check you
 
          return allSectionsDataObj;
       } catch (error) {
-         console.error("Error in technicalAssessmentNextSteps:", error);
+         console.error("Error in generateTechnicalAssessment:", error);
 
-         return allSectionsData;
+         const fallback = structuredClone(allSectionsData);
+         fallback.profileSummaryTable.content = setReportDateInTable(fallback.profileSummaryTable.content);
+         return fallback;
       }
    }
 
@@ -1610,7 +1616,7 @@ You may use the official eligibility data provided above to inform and check you
 
    INSTRUCTIONS:
    1. Replace ALL placeholder values (enclosed in []) with accurate, specific data based on the candidate profile
-   2. For dates, use today's date: ${new Date().toISOString().slice(0, 10)}
+   2. For dates, use today's date: ${getTodayIST()}
    3. Calculate age from DOB if provided
    4. Partner Skills points calculation:
       - Single/not married: 10 points

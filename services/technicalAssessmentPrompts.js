@@ -1,8 +1,10 @@
+const { getTodayIST } = require("../utils/technicalAssessmentHelpers");
+
 const masterContextPrompt = (profile) => {
   const masterPrompt = `
 You are an Australian immigration expert. The following profile is for an offshore candidate. Based on this profile: ${JSON.stringify(profile)}, analyze skilled migration eligibility for Australia, focusing on "currentDesignation" and "anzsco".
 
-Today's date is: ${new Date().toISOString().slice(0, 10)}.
+Today's date is: ${getTodayIST()}.
 
 Important: Do NOT take DAMA (Designated Area Migration Agreement) results into consideration for any eligibility assessment.
 
@@ -34,7 +36,7 @@ Do not include the client profile. No extra text, only JSON. Use only official l
   return masterPrompt;
 }
 
-const profileSummaryPrompt = `
+const profileSummaryPrompt = () => `
 Using the client profile details provided in the system context, produce ONLY a markdown table with exactly two columns: Field and Value(in that order).
 
 Always list these fields in the following order:
@@ -52,7 +54,7 @@ Always list these fields in the following order:
 
   Important: For "Primary Occupation", always use the value of 'currentDesignation' from the profile as the Primary Occupation field.
 
-    Today's date is: ${new Date().toISOString().slice(0, 10)}.
+    Today's date is: ${getTodayIST()}.
 
 If the date of birth is given in a format like "1986-07-23", use today's date to calculate the age and display as "Date of Birth / Age" (e.g., "1986-07-23 / 39"). If age cannot be calculated, show only the date of birth or leave blank if missing.
 
@@ -100,7 +102,7 @@ Return only the markdown table with a single correct header row. No commentary, 
 }
 
 
-const prEligbilityPointsTablePrompt = `You are an Australian migration consultant. Based ONLY on the candidate profile provided in this chat context, estimate their PR points according to the official Australia SkillSelect points test for subclasses 189, 190, and 491.
+const prEligbilityPointsTablePrompt = () => `You are an Australian migration consultant. Based ONLY on the candidate profile provided in this chat context, estimate their PR points according to the official Australia SkillSelect points test for subclasses 189, 190, and 491.
 
 STRICT TABLE RULES:
 - Output ONE markdown table only.
@@ -117,7 +119,7 @@ STRICT TABLE RULES:
 AGE CALCULATION RULES:
 - If Date of Birth (DOB) exists:
   • Calculate the exact age using TODAY’S DATE and round down to full years.
-  • Determine age using TODAY'S DATE = ${new Date().toISOString().slice(0, 10)} based on Date of Birth (DOB). Apply the following point allocation:
+  • Determine age using TODAY'S DATE = ${getTodayIST()} based on Date of Birth (DOB). Apply the following point allocation:
     - If age is between 18 and 24 → 25 points
     - If age is between 25 and 32 → 30 points
     - If age is between 33 and 39 → 25 points
@@ -153,8 +155,8 @@ OTHER COMPONENT RULES:
 - Professional Year in Australia → 5 only if explicitly marked as “Yes” or “Applicable”.
 
 PARTNER SKILLS RULES:
-- If single → 10 points (always include this when no spouse data is provided).
-- If married/de facto:
+- If maritalStatus is single / unmarried / un-married, or spouse fields are "N/A" → 10 points (always include this; ignore spouseAge, spouseEnglishLanguage and spouseEligibleForAssessment).
+- If married/de facto (spouse fields are real values, not "N/A"):
     - spouseEnglishLanguage ≥ competent AND spouseEligibleForAssessment = yes → 10
     - spouseEnglishLanguage ≥ competent AND spouseEligibleForAssessment = no → 5
     - spouseEnglishLanguage < competent AND spouseEligibleForAssessment = yes → 5
