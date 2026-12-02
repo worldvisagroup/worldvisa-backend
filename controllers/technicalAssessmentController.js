@@ -1,6 +1,7 @@
 const express = require("express");
 const { createPDFWithName } = require("./technicalAssessmentPdf");
 const openaiService = require('../services/openaiService');
+const { isUnmarried, normalizeSpouseFields } = require("../utils/technicalAssessmentHelpers");
 const { allSectionsData, prPathwayTotalPointsByVisaSubclass } = require("../services/technicalAssessmentMock");
 
 
@@ -48,9 +49,12 @@ const technicalAssessmentHandler = async (req, res) => {
     { key: "country", value: country },
     { key: "nationality", value: nationality },
     { key: "leadOwner", value: leadOwner },
-    { key: "spouseAge", value: spouseAge },
-    { key: "spouseEnglishLanguage", value: spouseEnglishLanguage },
-    { key: "spouseEligibleForAssessment", value: spouseEligibleForAssessment, mustNotBeNull: true },
+    // Spouse fields are only required for applicants who are not unmarried
+    ...(isUnmarried(maritalStatus) ? [] : [
+      { key: "spouseAge", value: spouseAge },
+      { key: "spouseEnglishLanguage", value: spouseEnglishLanguage },
+      { key: "spouseEligibleForAssessment", value: spouseEligibleForAssessment, mustNotBeNull: true },
+    ]),
   ];
 
   const missingFields = requiredFields.filter(field => {
@@ -84,9 +88,8 @@ const technicalAssessmentHandler = async (req, res) => {
     country,
     nationality,
     caseOwner: leadOwner,
-    spouseAge,
-    spouseEnglishLanguage,
-    spouseEligibleForAssessment
+    // Unmarried applicants always get spouseAge "N/A", spouseEnglishLanguage "N/A", spouseEligibleForAssessment false
+    ...normalizeSpouseFields({ maritalStatus, spouseAge, spouseEnglishLanguage, spouseEligibleForAssessment })
   };
 
   try {
@@ -292,9 +295,12 @@ const technicalAssessmentHandlerNew = async (req, res) => {
     { key: "country", value: country },
     { key: "nationality", value: nationality },
     { key: "leadOwner", value: leadOwner },
-    { key: "spouseAge", value: spouseAge },
-    { key: "spouseEnglishLanguage", value: spouseEnglishLanguage },
-    { key: "spouseEligibleForAssessment", value: spouseEligibleForAssessment, mustNotBeNull: true },
+    // Spouse fields are only required for applicants who are not unmarried
+    ...(isUnmarried(maritalStatus) ? [] : [
+      { key: "spouseAge", value: spouseAge },
+      { key: "spouseEnglishLanguage", value: spouseEnglishLanguage },
+      { key: "spouseEligibleForAssessment", value: spouseEligibleForAssessment, mustNotBeNull: true },
+    ]),
   ];
 
   const missingFields = requiredFields.filter(field => {
@@ -328,9 +334,8 @@ const technicalAssessmentHandlerNew = async (req, res) => {
     country,
     nationality,
     caseOwner: leadOwner,
-    spouseAge,
-    spouseEnglishLanguage,
-    spouseEligibleForAssessment
+    // Unmarried applicants always get spouseAge "N/A", spouseEnglishLanguage "N/A", spouseEligibleForAssessment false
+    ...normalizeSpouseFields({ maritalStatus, spouseAge, spouseEnglishLanguage, spouseEligibleForAssessment })
   };
 
   try {
@@ -439,9 +444,8 @@ const technicalAssessmentWithSeedHandler = async (req, res) => {
       country,
       nationality,
       leadOwner,
-      spouseAge,
-      spouseEnglishLanguage,
-      spouseEligibleForAssessment,
+      // Unmarried applicants always get spouseAge "N/A", spouseEnglishLanguage "N/A", spouseEligibleForAssessment false
+      ...normalizeSpouseFields({ maritalStatus, spouseAge, spouseEnglishLanguage, spouseEligibleForAssessment })
     };
 
     // Generate technical assessment using seed
