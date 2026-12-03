@@ -74,6 +74,7 @@ export interface LandingAssessmentPayload {
   rawAnswers?: RawAssessmentAnswers | Record<string, unknown>;
   mappedZohoFields?: Record<string, any>;
   pdfUrl?: string;
+  initialSubmit?: boolean;
 
   // Optional contact, tracking, and geo fields for direct flows (e.g. /check-eligibility)
   // where the lead has not yet been pre-captured via Stage 1 form
@@ -649,6 +650,18 @@ export async function captureLandingLead(payload: LandingCapturePayload) {
   };
 }
 
+function normalizeAssessmentStatus(status?: string | null): 'pre-qualified' | 'not-qualified' | null {
+  if (!status) return null;
+  const cleaned = status.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (cleaned === 'pre-qualified' || cleaned === 'pre qualified') {
+    return 'pre-qualified';
+  }
+  if (cleaned === 'not qualified' || cleaned === 'not-qualified') {
+    return 'not-qualified';
+  }
+  return null;
+}
+
 /**
  * Stage 2: Record assessment questionnaire results and qualification scores directly in Zoho CRM.
  * - If record exists: Updates assessment results, preserving existing tracking, geo, and lead source data.
@@ -922,13 +935,10 @@ export async function updateLandingAssessment(payload: LandingAssessmentPayload)
 
   // ── Add Assessment Status Note to Zoho CRM separately after Lead update ──
   let noteResult: any = null;
-  const normalizedLeadStatus = leadStatus.trim().toLowerCase();
-  const isPreQualifiedNote =
-    normalizedLeadStatus === 'pre-qualified' || normalizedLeadStatus === 'pre qualified';
-  const isNotQualifiedNote =
-    normalizedLeadStatus === 'not qualified' || normalizedLeadStatus === 'not-qualified';
+  const currentNormalizedStatus = normalizeAssessmentStatus(leadStatus);
 
-  if (isPreQualifiedNote || isNotQualifiedNote) {
+  if (payload.initialSubmit === true && currentNormalizedStatus) {
+    const isPreQualifiedNote = currentNormalizedStatus === 'pre-qualified';
     const noteTitle = isPreQualifiedNote ? 'Pre Qualified' : 'Not Qualified';
     const noteContent = isPreQualifiedNote
       ? 'The lead has taken the assessment report and qualified'
