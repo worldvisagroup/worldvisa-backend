@@ -1,6 +1,7 @@
 import { MigratedLeadEntity } from '../sample-data/zoho-lead-schema';
 import {
   createLead as createZohoLead,
+  createRecordNote,
   getRecordById,
   searchRecordByEmail,
   searchRecordByPhone,
@@ -772,12 +773,6 @@ export async function updateLandingAssessment(payload: LandingAssessmentPayload)
     Last_Activity_Time: new Date().toISOString(),
   };
 
-  // Protect mature lead statuses from being downgraded
-  const matureStatuses = ['Converted to Deal', 'Offer Accepted', 'Ready to Sign Up', 'Offer Made', 'Done'];
-  if (!fullRecord.Lead_Status || !matureStatuses.includes(fullRecord.Lead_Status)) {
-    updateFields.Lead_Status = leadStatus;
-  }
-
   // ── Map Questionnaire Answers to Zoho Schema (only if provided in rawAnswers) ─
   if (!isBlank(rawAnswers.highestQualification)) {
     updateFields.education = mapEducationToZoho(rawAnswers.highestQualification);
@@ -925,6 +920,44 @@ export async function updateLandingAssessment(payload: LandingAssessmentPayload)
     }
   }
 
+  // ── Add Assessment Status Note to Zoho CRM separately after Lead update ──
+  let noteResult: any = null;
+  const normalizedLeadStatus = leadStatus.trim().toLowerCase();
+  const isPreQualifiedNote =
+    normalizedLeadStatus === 'pre-qualified' || normalizedLeadStatus === 'pre qualified';
+  const isNotQualifiedNote =
+    normalizedLeadStatus === 'not qualified' || normalizedLeadStatus === 'not-qualified';
+
+  if (isPreQualifiedNote || isNotQualifiedNote) {
+    const noteTitle = isPreQualifiedNote ? 'Pre Qualified' : 'Not Qualified';
+    const noteContent = isPreQualifiedNote
+      ? 'The lead has taken the assessment report and qualified'
+      : 'The lead has taken the assessment report and is not qualified';
+
+    try {
+      logger.info(`[Landing Assessment] Creating status note on Zoho CRM ${targetModule}`, {
+        recordId,
+        noteTitle,
+      });
+
+      noteResult = await createRecordNote(targetModule, recordId, noteTitle, noteContent);
+
+      logger.info(`[Landing Assessment] Status note created successfully in Zoho CRM`, {
+        recordId,
+        noteTitle,
+        noteResult,
+      });
+    } catch (noteErr: any) {
+      logger.error(`[Landing Assessment] Failed to create status note in Zoho CRM`, {
+        recordId,
+        targetModule,
+        noteTitle,
+        error: noteErr.message,
+        details: noteErr.response?.data,
+      });
+    }
+  }
+
   return {
     success: true,
     leadId: recordId,
@@ -937,5 +970,6 @@ export async function updateLandingAssessment(payload: LandingAssessmentPayload)
       : 'Assessment recorded in Zoho CRM successfully',
     result: updateResult,
     ...(attachmentResult ? { attachment: attachmentResult } : {}),
+    ...(noteResult ? { note: noteResult } : {}),
   };
 }
