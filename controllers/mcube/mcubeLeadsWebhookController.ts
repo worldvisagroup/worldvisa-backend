@@ -305,7 +305,7 @@ export async function handleInboundLeadsWebhook(req: Request, res: Response): Pr
       Mobile: cleanNumber,
       Country_Code: cleanCountryCode,
       Lead_Source: leadSource,
-      Lead_Status: 'New',
+      Lead_Status: 'New Lead',
       Call_Count: 1,
       Re_Contacted_Date: todayDate,
     };

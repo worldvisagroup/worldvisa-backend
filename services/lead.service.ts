@@ -590,7 +590,7 @@ export async function captureLandingLead(payload: LandingCapturePayload) {
     Mobile: mobile,
     Country_Code: countryCode,
     Lead_Source: leadSource,
-    Lead_Status: 'New',
+    Lead_Status: 'New Lead',
     Data_Source: 'Webform',
     intended_Countrys: payload.targetCountry || 'Australia',
     Service_Required1: 'Permanent Residency',
