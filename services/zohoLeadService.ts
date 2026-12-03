@@ -198,6 +198,42 @@ export async function updateRecord(
   return firstResult;
 }
 
+/**
+ * Create a Note on an existing Zoho CRM record (Leads or Contacts).
+ */
+export async function createRecordNote(
+  module: 'Leads' | 'Contacts',
+  recordId: string,
+  noteTitle: string,
+  noteContent: string
+): Promise<any> {
+  logger.info(`[Zoho CRM] Creating Note on ${module}/${recordId}`, {
+    noteTitle,
+  });
+
+  const payload = {
+    data: [
+      {
+        Note_Title: noteTitle,
+        Note_Content: noteContent,
+      },
+    ],
+  };
+
+  const response = await executeZohoRequest<{ data?: any[] }>(
+    `${module}/${recordId}/Notes`,
+    'POST',
+    payload
+  );
+
+  const firstResult = response?.data?.[0];
+  if (firstResult && firstResult.status === 'error') {
+    throw new Error(`Zoho ${module} note creation failed: ${JSON.stringify(firstResult)}`);
+  }
+
+  return firstResult;
+}
+
 
 /**
  * Search for a record in Leads or Contacts by email address.
